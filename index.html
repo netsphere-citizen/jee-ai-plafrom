@@ -1,0 +1,950 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Harbourlight — the lighthouse switch</title>
+<style>
+  :root{
+    --ease: cubic-bezier(.22,.9,.28,1);
+  }
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; }
+  body{
+    margin:0;
+    font-family: Georgia, 'Times New Roman', serif;
+    display:grid;
+    place-items:center;
+    overflow-x:hidden;
+    background:#eaf1f0;
+    color:#28324a;
+    -webkit-font-smoothing:antialiased;
+    transition: color .9s var(--ease);
+  }
+  body.night{ color:#c9d2ea; }
+
+  .bg{ position:fixed; inset:0; z-index:-1; transition:opacity 1.1s var(--ease); }
+  .bg-day{
+    background:
+      radial-gradient(120% 100% at 50% -20%, #d4e8f6 0%, #e9f1f1 48%, #f2e3c9 100%);
+  }
+  .bg-night{
+    opacity:0;
+    background:
+      radial-gradient(120% 100% at 50% -20%, #17203e 0%, #0d1327 52%, #080b16 100%);
+  }
+  body.night .bg-night{ opacity:1; }
+
+  main{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:clamp(14px,2.6vh,26px);
+    padding:24px 16px 32px;
+    width:100%;
+  }
+
+  .eyebrow{
+    margin:0;
+    font-size:clamp(10px,1.5vw,12px);
+    letter-spacing:.42em;
+    text-transform:uppercase;
+    opacity:.62;
+    font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    font-weight:600;
+    transform:translateX(.21em); /* optical centering for tracking */
+    transition:opacity .9s var(--ease);
+  }
+
+  /* ---------- the switch ---------- */
+  .switch{
+    -webkit-appearance:none;
+    appearance:none;
+    border:0;
+    padding:0;
+    margin:0;
+    position:relative;
+    width:min(640px, 92vw);
+    aspect-ratio: 320 / 120;
+    border-radius:999px;
+    overflow:hidden;
+    cursor:pointer;
+    touch-action:none;
+    background:#10141f;
+    outline:none;
+    box-shadow:
+      0 1px 0 rgba(255,255,255,.28) inset,
+      0 -2px 6px rgba(0,0,0,.35) inset,
+      0 0 0 1px rgba(20,30,50,.55),
+      0 10px 22px -10px rgba(18,32,60,.38),
+      0 36px 70px -28px rgba(18,32,60,.55);
+    transition: box-shadow .9s var(--ease), transform .9s var(--ease);
+    -webkit-tap-highlight-color:transparent;
+    user-select:none;
+    -webkit-user-select:none;
+  }
+  body.night .switch{
+    box-shadow:
+      0 1px 0 rgba(255,255,255,.14) inset,
+      0 -2px 8px rgba(0,0,0,.55) inset,
+      0 0 0 1px rgba(120,140,200,.18),
+      0 10px 24px -10px rgba(2,6,18,.6),
+      0 40px 80px -30px rgba(70,110,220,.28);
+  }
+  .switch:focus-visible{
+    box-shadow:
+      0 0 0 3px #fff,
+      0 0 0 6px rgba(64,120,220,.85),
+      0 24px 60px -20px rgba(18,32,60,.5);
+  }
+  .switch canvas{
+    display:block;
+    width:100%;
+    height:100%;
+    image-rendering:pixelated;
+    image-rendering:crisp-edges;
+    pointer-events:none;
+  }
+
+  /* ---------- captions ---------- */
+  .caps{
+    position:relative;
+    height:1.7em;
+    width:min(640px,92vw);
+    text-align:center;
+    font-size:clamp(15px,2.2vw,19px);
+    font-style:italic;
+  }
+  .cap{
+    position:absolute;
+    left:0; right:0; top:0;
+    margin:0;
+    transition:opacity .65s var(--ease), transform .65s var(--ease);
+  }
+  .cap-night{ opacity:0; transform:translateY(7px); }
+  body.night .cap-day{ opacity:0; transform:translateY(-7px); }
+  body.night .cap-night{ opacity:1; transform:none; }
+
+  .hint{
+    margin:0;
+    font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    font-size:clamp(10.5px,1.6vw,12.5px);
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    opacity:.5;
+    transition:opacity .9s var(--ease);
+  }
+  .hint b{ font-weight:600; letter-spacing:.14em; }
+  .dot{ opacity:.55; padding:0 .55em; }
+
+  .sr-only{
+    position:absolute; width:1px; height:1px;
+    padding:0; margin:-1px; overflow:hidden;
+    clip:rect(0 0 0 0); white-space:nowrap; border:0;
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .bg, .switch, .cap, body{ transition-duration:.15s; }
+  }
+</style>
+</head>
+<body>
+  <div class="bg bg-day" aria-hidden="true"></div>
+  <div class="bg bg-night" aria-hidden="true"></div>
+
+  <main>
+    <p class="eyebrow">Harbourlight</p>
+
+    <button id="switch" class="switch" role="switch" aria-checked="false"
+            aria-label="Lighthouse day and night toggle">
+      <canvas id="scene" width="320" height="120" aria-hidden="true"></canvas>
+    </button>
+
+    <div class="caps" aria-hidden="true">
+      <p class="cap cap-day">The keeper waits for dusk.</p>
+      <p class="cap cap-night">The lamp sweeps the sea.</p>
+    </div>
+
+    <p class="hint"><b>drag the marble</b><span class="dot">·</span><b>space to toggle</b></p>
+    <span class="sr-only" role="status" aria-live="polite" id="status">Day at the lighthouse</span>
+  </main>
+
+<script>
+'use strict';
+/* =====================================================================
+   Harbourlight — a living pixel-world inside a toggle switch.
+   Everything (art, motion, sound) is generated in code. No assets, no
+   network. One canvas at 320x120, composited per pixel so day→night can
+   dissolve through an ordered-dither sunset.
+   ===================================================================== */
+
+/* ---------------- tiny math ---------------- */
+const W = 320, H = 120, HOR = 50;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+function hash2(x, y) {
+  let n = (x * 1619 + y * 31337) | 0;
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  n = (n ^ (n >>> 16)) >>> 0;
+  return n / 4294967295;
+}
+
+/* Bayer 8x8 ordered dither matrix (0..63) */
+const BAYER = [
+   0,32, 8,40, 2,34,10,42,
+  48,16,56,24,50,18,58,26,
+  12,44, 4,36,14,46, 6,38,
+  60,28,52,20,62,30,54,22,
+   3,35,11,43, 1,33, 9,41,
+  51,19,59,27,49,17,57,25,
+  15,47, 7,39,13,45, 5,37,
+  63,31,55,23,61,29,53,21
+];
+const BAYER_F = new Float32Array(64);
+for (let i = 0; i < 64; i++) BAYER_F[i] = (BAYER[i] + 0.5) / 64;
+
+/* ---------------- palette ----------------
+   Every material has three anchors: day → dusk → night. The per-pixel
+   dithered transition point walks between them. */
+const P = {
+  /*        day                dusk               night        */
+  szen:  [[ 74,148,222],      [ 56, 52,126],      [ 10, 15, 42]],
+  shi:   [[122,190,236],      [168, 92,152],      [ 22, 30, 68]],
+  shor:  [[206,232,246],      [255,152, 92],      [ 48, 62,112]],
+  clT:   [[255,255,255],      [255,186,148],      [ 96,106,148]],
+  clB:   [[202,222,240],      [222,118,124],      [ 56, 64,104]],
+  sunC:  [[255,250,214],      [255,116, 64],      [120,110, 90]],
+  sunH:  [[255,236,178],      [255,122, 92],      [ 62, 62, 92]],
+  moonL: [[214,222,236],      [222,216,226],      [232,236,244]],
+  moonD: [[124,134,152],      [132,126,146],      [ 98,106,134]],
+  star:  [[255,252,230],      [255,250,235],      [255,252,235]],
+  s0:    [[118,168,206],      [172,112,140],      [ 34, 52, 94]],
+  s1:    [[ 82,138,190],      [122, 84,138],      [ 26, 42, 80]],
+  s2:    [[ 56,112,170],      [ 88, 66,124],      [ 20, 34, 66]],
+  s3:    [[ 38, 90,148],      [ 62, 52,108],      [ 15, 26, 54]],
+  foam:  [[228,242,250],      [255,192,172],      [102,120,162]],
+  glint: [[255,246,198],      [255,178,132],      [172,192,228]],
+  grL:   [[116,160, 88],      [122, 96, 92],      [ 44, 62, 72]],
+  grD:   [[ 82,126, 70],      [ 88, 70, 78],      [ 30, 46, 58]],
+  rkL:   [[178,158,138],      [162,116,110],      [ 62, 70, 92]],
+  rkM:   [[138,120,108],      [118, 86, 96],      [ 44, 52, 74]],
+  rkD:   [[ 98, 86, 82],      [ 80, 60, 78],      [ 30, 36, 56]],
+  path:  [[198,178,146],      [164,124,112],      [ 64, 68, 90]],
+  tW:    [[244,240,232],      [238,192,168],      [104,112,142]],
+  tR:    [[212, 76, 66],      [182, 74, 86],      [ 92, 52, 76]],
+  tD:    [[156,128,116],      [122, 92, 98],      [ 46, 52, 74]],
+  lampG: [[196,218,232],      [255,196,116],      [255,212,120]],
+  lampF: [[ 64, 58, 62],      [ 58, 50, 58],      [ 28, 30, 46]],
+  glow:  [[255,240,190],      [255,186,120],      [255,214,140]],
+  coat:  [[238,192, 62],      [216,152, 72],      [122,102, 62]],
+  coatD: [[196,150, 44],      [172,116, 58],      [ 92, 76, 48]],
+  hat:   [[250,222,120],      [232,182, 96],      [138,118, 74]],
+  skin:  [[240,190,152],      [224,162,132],      [136,110, 96]],
+  pants: [[ 58, 66, 92],      [ 56, 56, 82],      [ 32, 36, 54]],
+  boot:  [[ 38, 34, 42],      [ 36, 32, 42],      [ 22, 22, 32]],
+  gull:  [[252,252,252],      [255,222,210],      [128,136,166]],
+  gullS: [[196,204,216],      [202,152,158],      [ 92,100,132]],
+  splash:[[232,244,250],      [255,196,176],      [110,128,168]]
+};
+const KEYS = Object.keys(P);
+const NK = KEYS.length;
+const KEYIDX = {}; KEYS.forEach((k, i) => KEYIDX[k] = i);
+
+/* palette lookup table: 64 transition levels × materials × rgb */
+const LEVELS = 64;
+const LUT = new Uint8ClampedArray(LEVELS * NK * 3);
+function buildLUT(t) {
+  for (let i = 0; i < LEVELS; i++) {
+    const p = i / (LEVELS - 1);
+    let a, b, u;
+    if (p < 0.5) { a = 0; b = 1; u = p * 2; } else { a = 1; b = 2; u = (p - 0.5) * 2; }
+    for (let k = 0; k < NK; k++) {
+      const an = P[KEYS[k]], base = (i * NK + k) * 3;
+      LUT[base]     = an[a][0] + (an[b][0] - an[a][0]) * u;
+      LUT[base + 1] = an[a][1] + (an[b][1] - an[a][1]) * u;
+      LUT[base + 2] = an[a][2] + (an[b][2] - an[a][2]) * u;
+    }
+  }
+}
+
+/* ---------------- canvas ---------------- */
+const cvs = document.getElementById('scene');
+const ctx = cvs.getContext('2d', { alpha: false });
+const img = ctx.createImageData(W, H);
+const buf = img.data;
+const scratch = new Uint8ClampedArray(buf.length);
+
+/* ---------------- scene geometry ---------------- */
+const LX = 168, LY = 11.5;               /* lamp centre */
+const KNOB_Y = 60, KNOB_R = 47;
+const KNOB_X0 = 72, KNOB_X1 = 248;       /* rest positions: off / on */
+
+function surfaceY(x) {                   /* top of the islet, 999 = open sea */
+  if (x < 130 || x > 210) return 999;
+  if (x < 140) return 50 - (x - 130) * 1.45;
+  if (x > 200) return 50 - (210 - x) * 1.45;
+  if (x > 155 && x < 183) return 35.8;   /* flat lighthouse pad */
+  return 35.6 + 1.5 * Math.sin((x - 140) * 0.08 + 0.5) + 0.8 * Math.sin((x - 140) * 0.21 + 2.2);
+}
+
+/* clouds: y, speed, wrap offset, blob set */
+const CLOUDS = [
+  { y: 13, sp: 2.0, off: 40,  blobs: [[0,0,22,7],[-16,3,13,5],[15,4,12,5],[6,-4,13,5]] },
+  { y: 25, sp: 1.15, off: 210, blobs: [[0,0,26,8],[-19,4,15,6],[18,4,14,6],[4,-5,15,6]] },
+  { y: 34, sp: 2.9, off: 120, blobs: [[0,0,17,6],[-12,3,11,4],[11,3,10,4]] }
+];
+/* gulls: base y, speed (px/s), flutter */
+const GULLS = [
+  { y: 18, sp: 14, off: 10, fl: 4.2 },
+  { y: 28, sp: -11, off: 190, fl: 3.1 },
+  { y: 38, sp: 9.5, off: 300, fl: 5.0 }
+];
+
+/* keeper sprite frames: 7 wide × 11 tall
+   0 transparent · 1 hat · 2 skin · 3 coat · 4 coat-dark · 5 pants · 6 boot */
+const KEEPER_STAND = [
+  '.11111.', '1111111', '.22222.', '.22222.', '3333333',
+  '3333333', '4333334', '.33333.', '..555..', '..5.5..', '..6.6..'];
+const KEEPER_STEP1 = [
+  '.11111.', '1111111', '.22222.', '.22222.', '3333333',
+  '3333333', '4333334', '.33333.', '..555..', '.5...5.', '.6...6.'];
+const KEEPER_STEP2 = [
+  '.11111.', '1111111', '.22222.', '.22222.', '3333333',
+  '3333333', '4333334', '.33333.', '..555..', '..55...', '..66...'];
+const KEEPER_FRAMES = [KEEPER_STAND, KEEPER_STEP1, KEEPER_STAND, KEEPER_STEP2];
+const GULL_UP   = ['1.....1', '.1...1.'];
+const GULL_DOWN = ['.1...1.', '1.....1'];
+
+/* ---------------- render ---------------- */
+function render(time, t) {
+  buildLUT(t);
+
+  const nightN = smoothstep(0.52, 0.84, t);          /* lamp / beam power  */
+  const dayN   = 1 - smoothstep(0.12, 0.5, t);       /* sun presence       */
+  const bell   = Math.sin(Math.PI * clamp(t, 0, 1));  /* dither bloom mid-transition */
+  const sunX = 132 + 14 * t, sunY = 25 + 24 * smoothstep(0, 0.58, t);
+  const moonP = smoothstep(0.38, 1, t);
+  const moonX = 138 - 12 * moonP, moonY = 48 - 24 * moonP;
+  const glintX = t < 0.55 ? sunX : moonX;
+  const beamAng = Math.PI + Math.sin(time * 0.38) * 0.92 + 0.14 * Math.sin(time * 0.13 + 2);
+
+  /* keeper paces the pad, pauses at each end */
+  const kPhase = time * 0.16;
+  const kx = 168 + 26 * Math.sin(kPhase);
+  const kDir = Math.cos(kPhase) >= 0 ? 1 : -1;
+  const kSpeed = Math.abs(Math.cos(kPhase));
+  const kIdx = kSpeed > 0.14 ? ((Math.floor(time * 7.5) & 1) ? 1 : 3) : 0;
+  const kFeetY = Math.round(surfaceY(kx)) - 1;
+
+  /* precompute gull positions */
+  const gx = new Float32Array(3), gy = new Float32Array(3), gw = new Int32Array(3);
+  for (let i = 0; i < 3; i++) {
+    const g = GULLS[i];
+    gx[i] = Math.round(((time * g.sp + g.off) % (W + 60) + (W + 60)) % (W + 60) - 30);
+    gy[i] = Math.round(g.y + Math.sin(time * 0.9 + g.off) * 2.2);
+    gw[i] = Math.sin(time * g.fl + g.off) > 0 ? 1 : 0;
+  }
+
+  let p = 0;
+  for (let y = 0; y < H; y++) {
+    const yf = y / H;
+    const bias = (0.5 - yf) * 0.24;
+    const rowOff = y * W;
+
+    for (let x = 0; x < W; x++) {
+      const bayer = BAYER_F[(y & 7) * 8 + (x & 7)];
+      const amp = 0.055 + 0.42 * bell;
+      let tp = t + (bayer - 0.5) * amp + bias * (0.12 + 0.88 * bell);
+      tp = tp < 0 ? 0 : tp > 1 ? 1 : tp;
+      const lvl = (tp * 63) | 0;
+      const base = lvl * NK * 3;
+
+      let r, g, b;
+
+      /* ---- sky or sea base ---- */
+      if (y < HOR) {
+        const skyf = y / HOR;
+        let a1, a2, u;
+        if (skyf < 0.55) { a1 = KEYIDX.szen; a2 = KEYIDX.shi; u = skyf / 0.55; }
+        else { a1 = KEYIDX.shi; a2 = KEYIDX.shor; u = (skyf - 0.55) / 0.45; }
+        const o1 = base + a1 * 3, o2 = base + a2 * 3;
+        r = LUT[o1] + (LUT[o2] - LUT[o1]) * u;
+        g = LUT[o1 + 1] + (LUT[o2 + 1] - LUT[o1 + 1]) * u;
+        b = LUT[o1 + 2] + (LUT[o2 + 2] - LUT[o1 + 2]) * u;
+
+        /* stars */
+        if (tp > 0.42) {
+          const sh = hash2(x, y);
+          if (sh < 0.015) {
+            const gate = hash2(x + 91, y + 7);
+            if (tp > 0.46 + gate * 0.4) {
+              const tw = 0.35 + 0.65 * Math.sin(time * (1.1 + sh * 40) + sh * 300);
+              const mix = (0.3 + 0.7 * tw) * smoothstep(0.45, 0.85, tp) * (0.55 + gate);
+              const so = base + KEYIDX.star * 3;
+              r += (LUT[so] - r) * mix;
+              g += (LUT[so + 1] - g) * mix;
+              b += (LUT[so + 2] - b) * mix;
+            }
+          }
+        }
+
+        /* sun with dithered halo */
+        if (dayN > 0.01) {
+          const dx = x - sunX, dy = y - sunY;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < 1210) {
+            const d = Math.sqrt(d2);
+            const co = base + KEYIDX.sunC * 3, ho = base + KEYIDX.sunH * 3;
+            if (d < 10.6) {
+              if (d < 9.4 || bayer < (10.6 - d) / 1.4) {
+                r = LUT[co]; g = LUT[co + 1]; b = LUT[co + 2];
+              } else {
+                r += (LUT[ho] - r) * 0.8 * dayN; g += (LUT[ho + 1] - g) * 0.8 * dayN; b += (LUT[ho + 2] - b) * 0.8 * dayN;
+              }
+            } else {
+              const ha = 1 - d / 34.7;
+              if (bayer < ha * ha * 0.92) {
+                const m = ha * 0.85 * dayN;
+                r += (LUT[ho] - r) * m; g += (LUT[ho + 1] - g) * m; b += (LUT[ho + 2] - b) * m;
+              }
+            }
+          }
+        }
+
+        /* moon with dithered crescent */
+        if (tp > 0.36) {
+          const dx = x - moonX, dy = y - moonY;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < 640) {
+            const vis = smoothstep(0.36, 0.75, tp);
+            const d = Math.sqrt(d2);
+            if (d < 9) {
+              const sx = dx - 4.2, sy = dy + 1.4;
+              const litFrac = smoothstep(34, 62, sx * sx + sy * sy);
+              const mo = base + (litFrac > bayer * 1.15 ? KEYIDX.moonL : KEYIDX.moonD) * 3;
+              const edge = d > 8 ? bayer < (9 - d) : true;
+              if (edge) {
+                r += (LUT[mo] - r) * vis; g += (LUT[mo + 1] - g) * vis; b += (LUT[mo + 2] - b) * vis;
+                /* craters */
+                const ch = hash2((x / 3) | 0, (y / 3) | 0);
+                if (litFrac > 0.6 && ch > 0.86 && d < 7) {
+                  const cd = base + KEYIDX.moonD * 3;
+                  r += (LUT[cd] - r) * 0.5; g += (LUT[cd + 1] - g) * 0.5; b += (LUT[cd + 2] - b) * 0.5;
+                }
+              }
+            } else if (d < 24) {
+              const ha = 1 - d / 24;
+              if (bayer < ha * ha * 0.5) {
+                const m = ha * 0.35 * vis;
+                const ho = base + KEYIDX.moonL * 3;
+                r += (LUT[ho] - r) * m; g += (LUT[ho + 1] - g) * m; b += (LUT[ho + 2] - b) * m;
+              }
+            }
+          }
+        }
+      } else {
+        /* ---- sea ---- */
+        const wy = y - HOR;
+        const wavePh = y * 0.5 + time * 1.12 + x * 0.02 +
+                       Math.sin(x * 0.045 + y * 0.22 + time * 0.85) * 1.25 +
+                       Math.sin(x * 0.02 - time * 0.5) * 0.7;
+        const band = (Math.floor(wavePh)) & 3;
+        const fr = wavePh - Math.floor(wavePh);
+        const sKey = KEYIDX.s0 + band;
+        const so = base + sKey * 3;
+        /* depth gradient */
+        const depth = clamp(wy / 70, 0, 1);
+        const s2o = base + KEYIDX.s3 * 3;
+        r = LUT[so] + (LUT[s2o] - LUT[so]) * depth * 0.75;
+        g = LUT[so + 1] + (LUT[s2o + 1] - LUT[so + 1]) * depth * 0.75;
+        b = LUT[so + 2] + (LUT[s2o + 2] - LUT[so + 2]) * depth * 0.75;
+
+        /* horizon haze */
+        if (y < 55) {
+          const hz = (55 - y) / 5 * 0.55;
+          const hzo = base + KEYIDX.shor * 3;
+          r += (LUT[hzo] - r) * hz; g += (LUT[hzo + 1] - g) * hz; b += (LUT[hzo + 2] - b) * hz;
+        }
+
+        /* wave crests */
+        if (fr > 0.83 && band === 1) {
+          const fa = clamp((fr - 0.83) * 7, 0, 1) * 0.7;
+          const fo = base + KEYIDX.foam * 3;
+          r += (LUT[fo] - r) * fa; g += (LUT[fo + 1] - g) * fa; b += (LUT[fo + 2] - b) * fa;
+        }
+
+        /* sun / moon glitter path */
+        const gdist = Math.abs(x - glintX);
+        if (gdist < 3 + wy * 0.18) {
+          const gh = hash2(x * 3 + ((time * 4) | 0), y * 5);
+          if (gh > 0.72) {
+            const ga = (1 - gdist / (3 + wy * 0.18)) * 0.6;
+            const go = base + KEYIDX.glint * 3;
+            r += (LUT[go] - r) * ga; g += (LUT[go + 1] - g) * ga; b += (LUT[go + 2] - b) * ga;
+          }
+        }
+
+        /* foam where waves wash the islet */
+        if (y < 56 && x > 118 && x < 222) {
+          const wash = 0.32 + 0.22 * Math.sin(time * 1.3 + x * 0.19);
+          const fh = hash2(x * 2, y * 7 + ((time * 2.2) | 0));
+          if (fh < wash && y > 48) {
+            const fo = base + KEYIDX.splash * 3;
+            const fa = 0.8;
+            r += (LUT[fo] - r) * fa; g += (LUT[fo + 1] - g) * fa; b += (LUT[fo + 2] - b) * fa;
+          }
+        }
+      }
+
+      /* ---- lighthouse beam (over sky + sea) ---- */
+      if (nightN > 0.02 && x < LX + 6) {
+        const bdx = x - LX, bdy = y - LY;
+        const dist = Math.sqrt(bdx * bdx + bdy * bdy);
+        if (dist > 7 && dist < 300) {
+          let ang = Math.atan2(bdy, bdx);
+          let diff = ang - beamAng;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          const wdt = 0.042 + dist * 0.0026;
+          if (Math.abs(diff) < wdt) {
+            const inten = (1 - Math.abs(diff) / wdt) * Math.min(1, 85 / (dist + 38)) * nightN;
+            r += (255 - r) * inten * 0.5;
+            g += (228 - g) * inten * 0.5;
+            b += (172 - b) * inten * 0.5;
+          }
+        }
+      }
+      /* lamp glow */
+      if (nightN > 0.02) {
+        const gdx = x - LX, gdy = y - LY;
+        const gd2 = gdx * gdx + gdy * gdy;
+        if (gd2 < 400) {
+          const gd = Math.sqrt(gd2);
+          const ha = 1 - gd / 20;
+          const m = ha * ha * 0.62 * nightN;
+          if (m > 0.01) {
+            const go = base + KEYIDX.glow * 3;
+            r += (LUT[go] - r) * m; g += (LUT[go + 1] - g) * m; b += (LUT[go + 2] - b) * m;
+          }
+        }
+      }
+
+      /* ---- clouds ---- */
+      for (let ci = 0; ci < 3; ci++) {
+        const c = CLOUDS[ci];
+        const cx = ((time * c.sp + c.off) % (W + 140) + (W + 140)) % (W + 140) - 70;
+        const dxc = x - cx, dyc = y - c.y;
+        if (dxc > -48 && dxc < 48 && dyc > -16 && dyc < 16) {
+          let m = 0;
+          for (let bi = 0; bi < c.blobs.length; bi++) {
+            const bb = c.blobs[bi];
+            const nx = (dxc - bb[0]) / bb[2], ny = (dyc - bb[1]) / bb[3];
+            const mm = 1 - nx * nx - ny * ny;
+            if (mm > m) m = mm;
+          }
+          if (m > 0.02 && m > bayer * 0.3) {
+            const shade = clamp(0.55 + (c.y - y) * 0.13 + m * 0.55, 0, 1);
+            const ct = base + KEYIDX.clT * 3, cb = base + KEYIDX.clB * 3;
+            r = LUT[cb] + (LUT[ct] - LUT[cb]) * shade;
+            g = LUT[cb + 1] + (LUT[ct + 1] - LUT[cb + 1]) * shade;
+            b = LUT[cb + 2] + (LUT[ct + 2] - LUT[cb + 2]) * shade;
+          }
+        }
+      }
+
+      /* ---- islet ---- */
+      const lap = Math.sin(time * 1.25 + x * 0.12) * 0.9;
+      const sy = surfaceY(x);
+      if (sy < 900 && y >= sy && y < 53) {
+        const depthIn = y - sy;
+        if (depthIn < 2.6) {
+          /* grassy crown, dithered edge */
+          const shade = hash2(x, y) > 0.5 ? 1 : 0;
+          const ko = base + (shade ? KEYIDX.grL : KEYIDX.grD) * 3;
+          r = LUT[ko]; g = LUT[ko + 1]; b = LUT[ko + 2];
+          /* worn path along the pad */
+          if (y > sy - 1.2 && y < sy + 1.4 && x > 141 && x < 196) {
+            const po = base + KEYIDX.path * 3;
+            const pa = 0.75;
+            r += (LUT[po] - r) * pa; g += (LUT[po + 1] - g) * pa; b += (LUT[po + 2] - b) * pa;
+          }
+        } else {
+          /* rock strata */
+          const st = (((y * 1.35 + Math.sin(x * 0.12) * 2.2) | 0) % 5 + 5) % 5;
+          const tex = hash2(x * 3, y * 7);
+          let ko;
+          if (st < 1) ko = KEYIDX.rkD;
+          else if (st < 3) ko = KEYIDX.rkM;
+          else ko = KEYIDX.rkM;
+          const oo = base + ko * 3;
+          const tv = 0.92 + 0.16 * tex;
+          r = LUT[oo] * tv; g = LUT[oo + 1] * tv; b = LUT[oo + 2] * tv;
+          /* shaded left face */
+          if (x < 143 || x > 197) {
+            r *= 0.82; g *= 0.82; b *= 0.86;
+          }
+          /* wet rock + foam near waterline */
+          if (y > 47 + lap) {
+            r *= 0.7; g *= 0.72; b *= 0.8;
+            if (hash2(x * 5, y * 11 + ((time * 2.4) | 0)) < 0.16) {
+              const fo = base + KEYIDX.splash * 3;
+              r = LUT[fo]; g = LUT[fo + 1]; b = LUT[fo + 2];
+            }
+          }
+        }
+      }
+
+      /* ---- lighthouse ---- */
+      if (x > 155 && x < 181 && y >= 0 && y < 38) {
+        const dxl = x - LX;
+        if (y < 3.5) {                                  /* finial */
+          if (Math.abs(dxl) < 1.2 || (y < 1.6 && dxl * dxl < 2.6)) {
+            const o = base + KEYIDX.lampF * 3;
+            r = LUT[o]; g = LUT[o + 1]; b = LUT[o + 2];
+          }
+        } else if (y < 8) {                             /* roof */
+          const hw = 4.2 + (y - 3.5) * 1.55;
+          if (Math.abs(dxl) < hw) {
+            const edge = Math.abs(dxl) > hw - 1.1;
+            const o = base + (edge ? KEYIDX.tD : KEYIDX.tR) * 3;
+            r = LUT[o]; g = LUT[o + 1]; b = LUT[o + 2];
+          }
+        } else if (y < 15.6) {                          /* lamp room */
+          const hw = 8.2;
+          if (Math.abs(dxl) < hw) {
+            const mullion = (Math.abs(dxl + 4) < 1 || Math.abs(dxl) < 1 || Math.abs(dxl - 4) < 1);
+            const rail = y > 14.4 && Math.abs(dxl) > 5.2;
+            if (mullion || rail) {
+              const o = base + KEYIDX.lampF * 3;
+              r = LUT[o]; g = LUT[o + 1]; b = LUT[o + 2];
+            } else {
+              const o = base + KEYIDX.lampG * 3;
+              r = LUT[o]; g = LUT[o + 1]; b = LUT[o + 2];
+              /* glass sheen */
+              if (y < 10) { r = Math.min(255, r * 1.08); g = Math.min(255, g * 1.08); }
+            }
+          } else if (y > 14.2 && Math.abs(dxl) < 11.5) { /* railing */
+            if (((x & 1) === 0) || y > 14.9) {
+              const o = base + KEYIDX.lampF * 3;
+              r = LUT[o]; g = LUT[o + 1]; b = LUT[o + 2];
+            }
+          }
+        } else if (y < 34.2) {                          /* tower */
+          const hw = 8.6 - (36 - y) * 0.052;
+          if (Math.abs(dxl) < hw) {
+            const stripe = (((y - 15) / 4.4) | 0) & 1;
+            let o;
+            if (Math.abs(dxl) > hw - 1.2) o = base + KEYIDX.tD * 3;
+            else o = base + (stripe ? KEYIDX.tR : KEYIDX.tW) * 3;
+            r = LUT[o]; g = LUT[o + 1]; b = LUT[o + 2];
+            /* window */
+            if (y > 21 && y < 24.2 && Math.abs(dxl + 1) < 2.2) {
+              const wo = base + KEYIDX.lampG * 3;
+              r = LUT[wo]; g = LUT[wo + 1]; b = LUT[wo + 2];
+            }
+          }
+        } else {                                        /* plinth */
+          const hw = 10.4;
+          if (Math.abs(dxl) < hw) {
+            const o = base + KEYIDX.tD * 3;
+            r = LUT[o]; g = LUT[o + 1]; b = LUT[o + 2];
+            if (Math.abs(dxl) < hw - 2 && y < 35.6) {
+              const o2 = base + KEYIDX.rkM * 3;
+              r = LUT[o2]; g = LUT[o2 + 1]; b = LUT[o2 + 2];
+            }
+          }
+        }
+      }
+
+      /* ---- keeper ---- */
+      if (x >= kx - 4 && x < kx + 4 && y >= kFeetY - 11 && y <= kFeetY) {
+        const spr = KEEPER_FRAMES[kIdx];
+        let sx = (x - Math.round(kx) + 3);
+        if (kDir < 0) sx = 6 - sx;
+        const sy2 = y - (kFeetY - 10);
+        if (sx >= 0 && sx < 7 && sy2 >= 0 && sy2 < 11) {
+          const ch = spr[sy2][sx];
+          if (ch !== '.') {
+            const ko = ch === '1' ? KEYIDX.hat : ch === '2' ? KEYIDX.skin :
+                       ch === '3' ? KEYIDX.coat : ch === '4' ? KEYIDX.coatD :
+                       ch === '5' ? KEYIDX.pants : KEYIDX.boot;
+            const o = base + ko * 3;
+            r = LUT[o]; g = LUT[o + 1]; b = LUT[o + 2];
+          }
+        }
+      }
+
+      /* ---- gulls ---- */
+      for (let i = 0; i < 3; i++) {
+        const dgy = y - gy[i];
+        if (dgy >= 0 && dgy < 2) {
+          const dgx = x - gx[i];
+          if (dgx >= 0 && dgx < 7) {
+            const spr = gw[i] ? GULL_UP : GULL_DOWN;
+            const ch = spr[dgy][dgx];
+            if (ch !== '.') {
+              const o = base + (ch === '1' ? KEYIDX.gull : KEYIDX.gullS) * 3;
+              r = LUT[o]; g = LUT[o + 1]; b = LUT[o + 2];
+            }
+          }
+        }
+      }
+
+      buf[p] = r; buf[p + 1] = g; buf[p + 2] = b; buf[p + 3] = 255;
+      p += 4;
+    }
+  }
+
+  /* ---------------- glass marble ---------------- */
+  const sq = knob.squash;
+  const krx = KNOB_R * (1 + 0.13 * sq), kry = KNOB_R * (1 - 0.17 * sq);
+  const kcx = knob.x;
+
+  /* soft shadow cast on the track */
+  for (let y = Math.max(0, (KNOB_Y + 7 - kry - 12) | 0); y < Math.min(H, KNOB_Y + 7 + kry + 12); y++) {
+    for (let x = Math.max(0, (kcx + 4 - krx - 12) | 0); x < Math.min(W, kcx + 4 + krx + 12); x++) {
+      const nx = (x - (kcx + 4)) / (krx * 1.04), ny = (y - (KNOB_Y + 7)) / (kry * 1.0);
+      const d2 = nx * nx + ny * ny;
+      if (d2 < 1.3) {
+        const a = (1 - Math.min(1, d2 / 1.3)) * 0.46;
+        const o = (y * W + x) * 4;
+        buf[o]     = buf[o] * (1 - a * 0.8);
+        buf[o + 1] = buf[o + 1] * (1 - a * 0.72);
+        buf[o + 2] = buf[o + 2] * (1 - a * 0.45) + 6 * a;
+      }
+    }
+  }
+
+  scratch.set(buf);
+
+  /* lens + glass */
+  for (let y = Math.max(0, (KNOB_Y - kry - 2) | 0); y < Math.min(H, KNOB_Y + kry + 2); y++) {
+    for (let x = Math.max(0, (kcx - krx - 2) | 0); x < Math.min(W, kcx + krx + 2); x++) {
+      const nx = (x - kcx) / krx, ny = (y - KNOB_Y) / kry;
+      const d2 = nx * nx + ny * ny;
+      if (d2 > 1.0) continue;
+      const dr = Math.sqrt(d2);
+      const sh = 0.60 + 0.41 * d2;               /* magnify the middle */
+      const shR = sh * 0.997, shB = sh * 1.003;  /* chromatic fringe   */
+
+      const sxR = kcx + (x - kcx) * shR, syR = KNOB_Y + (y - KNOB_Y) * shR;
+      const sxG = kcx + (x - kcx) * sh,  syG = KNOB_Y + (y - KNOB_Y) * sh;
+      const sxB = kcx + (x - kcx) * shB, syB = KNOB_Y + (y - KNOB_Y) * shB;
+
+      let ix = sxR | 0, iy = syR | 0;
+      ix = ix < 0 ? 0 : ix >= W ? W - 1 : ix; iy = iy < 0 ? 0 : iy >= H ? H - 1 : iy;
+      let o = (iy * W + ix) * 4;
+      let r = scratch[o];
+      ix = sxG | 0; iy = syG | 0;
+      ix = ix < 0 ? 0 : ix >= W ? W - 1 : ix; iy = iy < 0 ? 0 : iy >= H ? H - 1 : iy;
+      o = (iy * W + ix) * 4;
+      let g = scratch[o + 1];
+      ix = sxB | 0; iy = syB | 0;
+      ix = ix < 0 ? 0 : ix >= W ? W - 1 : ix; iy = iy < 0 ? 0 : iy >= H ? H - 1 : iy;
+      o = (iy * W + ix) * 4;
+      let b = scratch[o + 2];
+
+      /* glass body: cool tint, rim shading, specular, warm bounce */
+      r *= 0.965; g *= 1.0; b *= 1.05;
+
+      const spec = Math.exp(-(((nx + 0.38) * (nx + 0.38)) + ((ny + 0.46) * (ny + 0.46))) / 0.052);
+      const spec2 = Math.exp(-(((nx + 0.26) * (nx + 0.26)) + ((ny + 0.55) * (ny + 0.55))) / 0.0065);
+      const warm = Math.exp(-(((nx - 0.36) * (nx - 0.36)) + ((ny - 0.48) * (ny - 0.48))) / 0.24);
+      const rim = smoothstep(0.8, 1.0, dr);
+      const lit = (nx + ny) > 0.45;
+
+      r += spec * 118 + spec2 * 165 + warm * 16 + rim * (lit ? 50 : -9);
+      g += spec * 122 + spec2 * 168 + warm * 10 + rim * (lit ? 48 : -11);
+      b += spec * 126 + spec2 * 172 + warm * 2  + rim * (lit ? 44 : -6);
+
+      /* crisp rim */
+      if (dr > 0.978) { r *= 0.72; g *= 0.72; b *= 0.78; }
+
+      const o2 = (y * W + x) * 4;
+      buf[o2] = r; buf[o2 + 1] = g; buf[o2 + 2] = b;
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+}
+
+/* ---------------- knob physics ---------------- */
+const knob = {
+  x: KNOB_X0, vx: 0,
+  targetX: KNOB_X0,
+  squash: 0, squashT: 10, squashImpulse: 0
+};
+function updateKnob(dt) {
+  if (!pointer.dragging) {
+    const k = reduced ? 420 : 70, c = reduced ? 42 : 8.6;
+    knob.vx += ((knob.targetX - knob.x) * k - knob.vx * c) * dt;
+    knob.x += knob.vx * dt;
+  }
+  knob.x = clamp(knob.x, KNOB_X0 - 12, KNOB_X1 + 12);
+  knob.squashT += dt;
+  const p = knob.squashT;
+  knob.squash = knob.squashImpulse * Math.exp(-5.2 * p) * Math.cos(13.5 * p);
+}
+
+/* ---------------- audio (all synthesised) ---------------- */
+let ac = null, master = null;
+function ensureAudio() {
+  if (!ac) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    ac = new AC();
+    master = ac.createGain();
+    master.gain.value = 0.6;
+    /* tiny generated reverb for a soft, padded room */
+    const len = Math.floor(ac.sampleRate * 0.16);
+    const irb = ac.createBuffer(2, len, ac.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = irb.getChannelData(ch);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6) * 0.5;
+    }
+    const verb = ac.createConvolver();
+    verb.buffer = irb;
+    const send = ac.createGain();
+    send.gain.value = 0.16;
+    master.connect(ac.destination);
+    master.connect(send); send.connect(verb); verb.connect(ac.destination);
+  }
+  if (ac.state === 'suspended') ac.resume();
+}
+function clickSound(on) {
+  if (!ac) return;
+  const t0 = ac.currentTime;
+
+  /* body thock */
+  const o = ac.createOscillator(); o.type = 'triangle';
+  const g = ac.createGain();
+  o.frequency.setValueAtTime(on ? 224 : 188, t0);
+  o.frequency.exponentialRampToValueAtTime(on ? 92 : 76, t0 + 0.075);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(0.3, t0 + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.12);
+  o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + 0.14);
+
+  /* fingertip tick (filtered noise) */
+  const nb = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.05), ac.sampleRate);
+  const nd = nb.getChannelData(0);
+  for (let i = 0; i < nd.length; i++) nd[i] = (Math.random() * 2 - 1) * (1 - i / nd.length);
+  const ns = ac.createBufferSource(); ns.buffer = nb;
+  const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2100; bp.Q.value = 1.1;
+  const ng = ac.createGain();
+  ng.gain.setValueAtTime(0.14, t0);
+  ng.gain.exponentialRampToValueAtTime(0.001, t0 + 0.05);
+  ns.connect(bp); bp.connect(ng); ng.connect(master); ns.start(t0);
+
+  /* lamp chime when night falls */
+  if (on) {
+    [659.25, 987.77].forEach((f, i) => {
+      const bo = ac.createOscillator(); bo.type = 'sine'; bo.frequency.value = f;
+      const bg = ac.createGain();
+      const t1 = t0 + 0.2 + i * 0.13;
+      bg.gain.setValueAtTime(0.0001, t1);
+      bg.gain.exponentialRampToValueAtTime(0.055, t1 + 0.012);
+      bg.gain.exponentialRampToValueAtTime(0.0001, t1 + 0.55);
+      bo.connect(bg); bg.connect(master); bo.start(t1); bo.stop(t1 + 0.6);
+    });
+  }
+}
+
+/* ---------------- state & interaction ---------------- */
+const btn = document.getElementById('switch');
+const statusEl = document.getElementById('status');
+const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const pointer = { dragging: false, id: -1, startX: 0, startKx: 0, moved: 0, suppressClick: false };
+let isOn = false;
+
+function applyState(on, snap) {
+  isOn = on;
+  btn.setAttribute('aria-checked', String(on));
+  document.body.classList.toggle('night', on);
+  statusEl.textContent = on ? 'Night at the lighthouse. The lamp is lit.' : 'Day at the lighthouse.';
+  knob.targetX = on ? KNOB_X1 : KNOB_X0;
+  if (snap) knob.x = knob.targetX;
+  knob.squashT = 0;
+  knob.squashImpulse = reduced ? 0 : 1;
+  clickSound(on);
+}
+function toggle() { applyState(!isOn); }
+
+btn.addEventListener('click', (e) => {
+  ensureAudio();
+  if (pointer.suppressClick) { pointer.suppressClick = false; return; }
+  toggle();
+});
+
+btn.addEventListener('pointerdown', (e) => {
+  ensureAudio();
+  pointer.dragging = true;
+  pointer.id = e.pointerId;
+  pointer.startX = e.clientX;
+  pointer.startKx = knob.x;
+  pointer.moved = 0;
+  try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+});
+
+btn.addEventListener('pointermove', (e) => {
+  if (!pointer.dragging || e.pointerId !== pointer.id) return;
+  const rect = btn.getBoundingClientRect();
+  const scale = W / rect.width;
+  const dx = (e.clientX - pointer.startX) * scale;
+  pointer.moved = Math.max(pointer.moved, Math.abs(e.clientX - pointer.startX));
+  knob.x = clamp(pointer.startKx + dx, KNOB_X0 - 10, KNOB_X1 + 10);
+  knob.targetX = knob.x;
+  knob.vx = 0;
+  /* subtle squash while dragging */
+  knob.squashImpulse = reduced ? 0 : Math.min(0.35, Math.abs(dx) * 0.004);
+  knob.squashT = 0.12;
+});
+
+function endDrag(e) {
+  if (!pointer.dragging || (e && e.pointerId !== pointer.id)) return;
+  pointer.dragging = false;
+  const mid = (KNOB_X0 + KNOB_X1) / 2;
+  const wantOn = knob.x > mid;
+  if (pointer.moved < 6) {
+    /* a tap — the click handler will toggle */
+    knob.targetX = isOn ? KNOB_X1 : KNOB_X0;
+  } else {
+    knob.targetX = wantOn ? KNOB_X1 : KNOB_X0;
+    if (wantOn !== isOn) {
+      isOn = wantOn;
+      btn.setAttribute('aria-checked', String(isOn));
+      document.body.classList.toggle('night', isOn);
+      statusEl.textContent = isOn ? 'Night at the lighthouse. The lamp is lit.' : 'Day at the lighthouse.';
+      knob.squashT = 0;
+      knob.squashImpulse = reduced ? 0 : 0.7;
+      clickSound(isOn);
+    }
+    pointer.suppressClick = true;
+    setTimeout(() => { pointer.suppressClick = false; }, 80);
+  }
+  try { btn.releasePointerCapture(pointer.id); } catch (_) {}
+}
+btn.addEventListener('pointerup', endDrag);
+btn.addEventListener('pointercancel', endDrag);
+
+/* keyboard: native button activation handles space/enter → click.
+   Just make sure audio unlocks. */
+btn.addEventListener('keydown', ensureAudio);
+
+/* ---------------- main loop ---------------- */
+let last = performance.now();
+let simTime = 40.0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  simTime += dt * (reduced ? 0.22 : 1);
+  updateKnob(dt);
+  const t = clamp((knob.x - KNOB_X0) / (KNOB_X1 - KNOB_X0), 0, 1);
+  render(simTime, t);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
